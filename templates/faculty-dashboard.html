@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Faculty Dashboard - CopyShield</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .faculty-controls {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+        .create-box {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr auto;
+            gap: 1rem;
+            align-items: end;
+        }
+        @media(max-width: 768px) {
+            .create-box {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<nav class="glass-nav flex justify-between items-center">
+    <span id="faculty-name" class="navbar-brand m-0" style="font-size: 1.35rem;">Welcome</span>
+
+    <div class="flex items-center gap-3">
+        <a href="/analytics.html" class="btn-outline-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Analytics</a>
+        <a href="/login.html" class="btn-primary-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Logout</a>
+    </div>
+</nav>
+
+<div class="dashboard-container">
+    <h3 class="page-title">Management Dashboard</h3>
+    <p class="page-subtitle">Create assignments, track deadlines, and securely grade submissions.</p>
+
+    <!-- Create Assignment Panel -->
+    <div class="glass-panel p-4" style="padding: 1.5rem; margin-bottom: 2rem; border-left: 4px solid var(--accent-solid);">
+        <h5 style="margin-bottom: 1rem; color: var(--text-primary);">Create New Assignment</h5>
+        <form id="createAssignmentForm" class="create-box">
+            <div>
+                <label>Subject</label>
+                <input type="text" name="subject" class="form-control" placeholder="e.g. Data Structures" required>
+            </div>
+            <div>
+                <label>Assignment Title</label>
+                <input type="text" name="title" class="form-control" placeholder="e.g. Midterm Report" required>
+            </div>
+            <div>
+                <label>Deadline</label>
+                <input type="datetime-local" name="deadline" class="form-control" required>
+            </div>
+            <div>
+                <button type="submit" class="btn-primary-custom" style="width: 100%; padding: 0.75rem;">Create</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Subject Filter Buttons -->
+    <div class="faculty-controls">
+        <button class="btn-outline-custom" style="padding: 0.4rem 1rem;" onclick="loadSubmissions()">All Subjects</button>
+        <!-- We can keep a few quick static filters or dynamically load them, but keeping static for simplicity -->
+        <button class="btn-outline-custom" style="padding: 0.4rem 1rem;" onclick="loadSubmissions('DBMS')">DBMS</button>
+        <button class="btn-outline-custom" style="padding: 0.4rem 1rem;" onclick="loadSubmissions('Data Structures')">DSA</button>
+        <button class="btn-outline-custom" style="padding: 0.4rem 1rem;" onclick="loadSubmissions('Web Development')">Web Dev</button>
+    </div>
+
+    <div class="glass-panel p-4" style="padding: 1.5rem;">
+        <h5 style="margin-bottom: 1.5rem; color: var(--text-primary);">Recent Submissions</h5>
+
+        <div style="overflow-x: auto;">
+            <table class="table-custom">
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Subject/Title</th>
+                        <th>Similarity</th>
+                        <th>Marks</th>
+                        <th>Feedback</th>
+                        <th>Date</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="submissionTable">
+                    <tr>
+                        <td colspan="7" class="text-center text-muted-custom py-4">
+                            Select a subject or click "All Subjects" to view submissions.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+// Create Assignment Flow
+document.getElementById("createAssignmentForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+    const facultyId = localStorage.getItem("userId");
+    if(!facultyId) return alert("Not logged in");
+    
+    const formData = new FormData(this);
+    const data = Object.fromEntries(formData.entries());
+    data.facultyId = facultyId;
+
+    try {
+        const response = await fetch("/api/submissions/assignments/create", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data)
+        });
+        const resData = await response.json();
+        if(response.ok) {
+            alert("Assignment Created Successfully!");
+            this.reset();
+        } else {
+            alert(resData.error || "Failed to create assignment.");
+        }
+    } catch (err) {
+        console.error(err);
+        alert("An error occurred");
+    }
+});
+
+
+async function loadSubmissions(subject = "") {
+    let url = "/api/submissions/all";
+    if (subject) url += `?subject=${encodeURIComponent(subject)}`;
+
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+
+        const table = document.getElementById("submissionTable");
+        table.innerHTML = "";
+
+        if (!data || data.length === 0) {
+            table.innerHTML = `<tr><td colspan="7" class="text-center text-muted-custom py-4">No submissions found.</td></tr>`;
+            return;
+        }
+
+        data.forEach(sub => {
+            let badgeClass = "badge-success";
+            if (sub.plagiarism_score > 70) badgeClass = "badge-danger";
+            else if (sub.plagiarism_score > 40) badgeClass = "badge-warning";
+
+            // If assignment is linked, show assignment title, else fallback
+            const displayTitle = sub.assignment_title || sub.title;
+
+            table.innerHTML += `
+                <tr id="row-${sub.id}">
+                    <td style="font-weight: 500;">${sub.name}</td>
+                    <td>
+                        <div style="font-weight: 600;">${displayTitle}</div>
+                        <div style="font-size: 0.8rem;" class="text-muted-custom">${sub.subject}</div>
+                    </td>
+                    <td>
+                        <span class="badge-custom ${badgeClass}">${sub.plagiarism_score}%</span>
+                    </td>
+                    <td id="marks-display-${sub.id}">${sub.marks ?? "-"}</td>
+                    <td id="feedback-display-${sub.id}">${sub.feedback ?? "-"}</td>
+                    <td class="text-muted-custom" style="font-size: 0.85rem;">${new Date(sub.submitted_at).toLocaleDateString()}</td>
+                    <td>
+                        <button class="btn-action btn-action-warning" 
+                            onclick="enableEdit(${sub.id}, '${sub.marks ?? ""}', '${sub.feedback ?? ""}')">
+                            Grade
+                        </button>
+                    </td>
+                </tr>
+            `;
+        });
+    } catch(err) {
+        console.error(err);
+    }
+}
+
+function enableEdit(id, currentMarks, currentFeedback) {
+    document.getElementById(`marks-display-${id}`).innerHTML = `
+        <input type="number" id="marks-${id}" class="form-control" style="width:70px; padding: 0.3rem;" value="${currentMarks}">
+    `;
+    document.getElementById(`feedback-display-${id}`).innerHTML = `
+        <input type="text" id="feedback-${id}" class="form-control" style="padding: 0.3rem;" value="${currentFeedback}">
+    `;
+
+    const actionCell = document.querySelector(`#row-${id} td:last-child`);
+    actionCell.innerHTML = `
+        <button class="btn-action btn-action-success" onclick="saveEdit(${id})">Save</button>
+    `;
+}
+
+async function saveEdit(id) {
+    const marks = document.getElementById(`marks-${id}`).value;
+    const feedback = document.getElementById(`feedback-${id}`).value;
+
+    const response = await fetch("/api/submissions/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ submissionId: id, marks: marks, feedback: feedback })
+    });
+
+    if (response.ok) {
+        loadSubmissions();
+    } else {
+        alert("Error saving grade.");
+    }
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+    const name = localStorage.getItem("name");
+    const element = document.getElementById("faculty-name");
+    if (element) {
+        element.innerText = name ? "Welcome, " + name : "Welcome";
+        element.style.background = "var(--accent-gradient)";
+        element.style.webkitBackgroundClip = "text";
+        element.style.webkitTextFillColor = "transparent";
+    }
+    loadSubmissions();
+});
+</script>
+
+</body>
+</html>

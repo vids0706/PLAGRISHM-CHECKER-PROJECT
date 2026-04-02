@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Assignment - CopyShield</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+
+<body class="flex items-center justify-center">
+
+<nav class="glass-nav flex justify-between items-center" style="position: fixed; top: 0; width: 100%; box-sizing: border-box; z-index: 50;">
+    <span class="navbar-brand m-0" style="font-size: 1.35rem;">CopyShield</span>
+    <a href="/student_dashboard.html" class="btn-outline-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Back to Dashboard</a>
+</nav>
+
+<div class="center-box glass-panel" style="margin-top: 100px; max-width: 550px;">
+    <h3 class="text-center" style="margin-bottom: 2rem;">Upload Assignment</h3>
+
+    <form id="uploadForm" enctype="multipart/form-data">
+        
+        <div style="margin-bottom: 1.25rem;">
+            <label>Select Active Assignment</label>
+            <select class="form-select" name="assignmentId" id="assignmentSelect" style="width: 100%; box-sizing: border-box;" required>
+                <option value="" disabled selected>Loading active assignments...</option>
+                <option value="none">-- General Submission (No Deadline) --</option>
+            </select>
+            <p id="deadlineNote" style="font-size: 0.8rem; color: var(--danger); margin-top: 0.5rem;"></p>
+        </div>
+
+        <div style="margin-bottom: 1.25rem;">
+            <label>Fallback Subject (if General)</label>
+            <input type="text" class="form-control" name="subject" id="subjectInput" placeholder="e.g. Operating Systems" style="width: 100%; box-sizing: border-box;">
+        </div>
+
+        <div style="margin-bottom: 1.25rem;">
+            <label>Assignment Title</label>
+            <input type="text" class="form-control" name="title" id="titleInput" placeholder="Enter assignment title" style="width: 100%; box-sizing: border-box;" required>
+        </div>
+
+        <div style="margin-bottom: 2rem;">
+            <label>Upload File (.txt, .pdf, .docx)</label>
+            <div class="upload-area" id="drop-zone" onclick="document.getElementById('fileInput').click()">
+                <div class="upload-icon">📄</div>
+                <p style="margin: 0; color: var(--text-secondary); font-weight: 500;">
+                    Click to browse or drag and drop<br>
+                    <span style="font-size: 0.85rem;">TXT, PDF, or DOCX allowed</span>
+                </p>
+            </div>
+            <input type="file" id="fileInput" class="form-control" name="assignmentFile" accept=".txt,.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required style="display: none;">
+            <div id="fileNameDisplay" style="text-align: center; color: var(--accent-solid); font-weight: 500; font-size: 0.9rem; margin-top: 0.5rem; display: none;"></div>
+        </div>
+
+        <button type="submit" class="btn-primary-custom" style="width: 100%; font-size: 1.1rem; padding: 1rem;">Submit Security Scan</button>
+    </form>
+</div>
+
+<script>
+let assignments = [];
+
+async function loadActiveAssignments() {
+    try {
+        const response = await fetch("/api/submissions/assignments/active");
+        if(response.ok) {
+            assignments = await response.json();
+            const select = document.getElementById("assignmentSelect");
+            select.innerHTML = `<option value="none">-- General Submission (No Deadline) --</option>`;
+            assignments.forEach(a => {
+                const opt = document.createElement("option");
+                opt.value = a.id;
+                opt.innerText = `${a.subject} - ${a.title} (Due: ${new Date(a.deadline).toLocaleDateString()})`;
+                select.appendChild(opt);
+            });
+        }
+    } catch(err) {
+        console.error("Failed to load assignments", err);
+    }
+}
+
+document.getElementById("assignmentSelect").addEventListener("change", function(e) {
+    const val = e.target.value;
+    const sInput = document.getElementById("subjectInput");
+    const tInput = document.getElementById("titleInput");
+    const note = document.getElementById("deadlineNote");
+    
+    if(val === "none") {
+        sInput.disabled = false;
+        tInput.disabled = false;
+        sInput.required = true;
+        tInput.value = "";
+        note.innerText = "";
+    } else {
+        const assignment = assignments.find(a => a.id == val);
+        if(assignment) {
+            sInput.value = assignment.subject;
+            tInput.value = assignment.title;
+            sInput.disabled = true;
+            tInput.disabled = true;
+            sInput.required = false; // Because it will be picked up from ID
+            note.innerText = "Deadline: " + new Date(assignment.deadline).toLocaleString();
+            
+            if(new Date() > new Date(assignment.deadline)) {
+                note.innerText += " (Overdue!)";
+            }
+        }
+    }
+});
+
+document.addEventListener("DOMContentLoaded", loadActiveAssignments);
+
+/* File Drop Logic */
+const dropZone = document.getElementById("drop-zone");
+const fileInput = document.getElementById("fileInput");
+const fileNameDisplay = document.getElementById("fileNameDisplay");
+
+fileInput.addEventListener("change", (e) => {
+    if (e.target.files.length) {
+        fileNameDisplay.innerText = "Selected: " + e.target.files[0].name;
+        fileNameDisplay.style.display = "block";
+    }
+});
+dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+dropZone.addEventListener("dragleave", () => { dropZone.classList.remove("dragover"); });
+dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files.length) {
+        fileInput.files = e.dataTransfer.files;
+        fileNameDisplay.innerText = "Selected: " + e.dataTransfer.files[0].name;
+        fileNameDisplay.style.display = "block";
+    }
+});
+
+document.getElementById("uploadForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+    const userId = localStorage.getItem("userId");
+
+    if (!userId) {
+        alert("You are not logged in.");
+        window.location.href = "/login.html";
+        return;
+    }
+
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.innerText = "Scanning & Analyzing...";
+    submitBtn.disabled = true;
+
+    try {
+        const formData = new FormData(this);
+        // If inputs are disabled, they aren't in FormData. We must manually append subject if disabled
+        const sInput = document.getElementById("subjectInput");
+        if(sInput.disabled) {
+            formData.append("subject", sInput.value);
+            formData.append("title", document.getElementById("titleInput").value);
+        }
+        
+        formData.append("userId", userId);
+
+        const response = await fetch("/api/submissions/submit", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            alert(data.error);
+            submitBtn.innerText = "Submit Security Scan";
+            submitBtn.disabled = false;
+            return;
+        }
+
+        // Redirect to new detailed result page
+        sessionStorage.setItem("plagiarismReport", JSON.stringify(data));
+        window.location.href = `/result.html`;
+
+    } catch (error) {
+        alert("Upload failed. Please try again.");
+        submitBtn.innerText = "Submit Security Scan";
+        submitBtn.disabled = false;
+    }
+});
+</script>
+
+</body>
+</html>

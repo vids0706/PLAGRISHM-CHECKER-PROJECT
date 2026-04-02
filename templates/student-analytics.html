@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Analytics - CopyShield</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .grid-layout {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+        @media(max-width: 768px) { .grid-layout { grid-template-columns: 1fr; } }
+    </style>
+</head>
+
+<body>
+
+<nav class="glass-nav flex justify-between items-center">
+    <span class="navbar-brand m-0" style="font-size: 1.35rem;">My Performance</span>
+    <a href="/student_dashboard.html" class="btn-outline-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Back to Dashboard</a>
+</nav>
+
+<div class="dashboard-container" style="max-width: 1400px;">
+    <h3 class="page-title">Personal Analytics</h3>
+    <p class="page-subtitle">A comprehensive breakdown of your originality and academic progression over time.</p>
+
+    <div class="grid-layout">
+        <!-- 1. Trend Chart -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Plagiarism Trajectory</h5>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="trendChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 2. Distribution -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Similarity Scale Distribution</h5>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="distChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 3. Radar map -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Subject Risk Topography</h5>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="radarChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 4. Grades Track -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Grade Acquisitions</h5>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="marksChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+Chart.defaults.color = "#94a3b8";
+Chart.defaults.font.family = "'Inter', sans-serif";
+
+async function loadStudentAnalytics() {
+    const userId = localStorage.getItem("userId");
+    if (!userId) {
+        window.location.href = "/login.html";
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/submissions/student/${userId}`);
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+
+        let safe = 0, moderate = 0, high = 0;
+        const subjects = {};
+        let maxAttempts = 0;
+
+        const gradeLabels = [];
+        const gradeValues = [];
+
+        data.forEach((sub) => {
+            const score = parseFloat(sub.plagiarism_score);
+
+            if (!subjects[sub.subject]) subjects[sub.subject] = [];
+            subjects[sub.subject].push(score);
+
+            if (subjects[sub.subject].length > maxAttempts) {
+                maxAttempts = subjects[sub.subject].length;
+            }
+
+            if (score < 30) safe++;
+            else if (score < 70) moderate++;
+            else high++;
+
+            if(sub.marks) {
+                gradeLabels.push(sub.title);
+                gradeValues.push(sub.marks);
+            }
+        });
+
+        const labels = Array.from({length: maxAttempts}, (_, i) => "Attempt " + (i + 1));
+
+        const colors = [
+            "rgba(139, 92, 246, 1)", // purple
+            "rgba(59, 130, 246, 1)", // blue
+            "rgba(16, 185, 129, 1)", // green
+            "rgba(245, 158, 11, 1)", // orange
+            "rgba(239, 68, 68, 1)"   // red
+        ];
+
+        let colorIdx = 0;
+        const datasets = Object.keys(subjects).map(subject => {
+            const color = colors[colorIdx % colors.length];
+            colorIdx++;
+            return {
+                label: subject,
+                data: subjects[subject],
+                borderColor: color,
+                backgroundColor: color.replace("1)", "0.1)"),
+                borderWidth: 3,
+                tension: 0.4,
+                fill: false,
+                pointBackgroundColor: "#fff",
+                pointRadius: 4
+            };
+        });
+
+        // 1. Multiline Chart for Trend
+        new Chart(document.getElementById("trendChart"), {
+            type: "line",
+            data: {
+                labels: labels,
+                datasets: datasets
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, max: 100, grid: { color: "rgba(255,255,255,0.05)" } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { 
+                    legend: { 
+                        display: true,
+                        position: 'top',
+                        labels: { color: '#f8fafc', usePointStyle: true }
+                    } 
+                }
+            }
+        });
+
+        // 2. Doughnut Chart for Distribution
+        new Chart(document.getElementById("distChart"), {
+            type: "doughnut",
+            data: {
+                labels: ["Safe (<30%)", "Moderate", "Critical (>70%)"],
+                datasets: [{
+                    data: [safe, moderate, high],
+                    backgroundColor: [
+                        "rgba(16, 185, 129, 0.8)", 
+                        "rgba(245, 158, 11, 0.8)", 
+                        "rgba(239, 68, 68, 0.8)"   
+                    ],
+                    borderColor: "rgba(30, 41, 59, 1)",
+                    borderWidth: 2,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#f8fafc' } }
+                }
+            }
+        });
+
+        // 3. Radar Chart 
+        const subjectKeys = Object.keys(subjects);
+        const averageRisks = subjectKeys.map(sub => {
+            const arr = subjects[sub];
+            const sum = arr.reduce((a,b)=>a+b, 0);
+            return sum/arr.length;
+        });
+
+        new Chart(document.getElementById("radarChart"), {
+            type: "radar",
+            data: {
+                labels: subjectKeys,
+                datasets: [{
+                    label: "Avg Similarity %",
+                    data: averageRisks,
+                    backgroundColor: "rgba(59, 130, 246, 0.3)",
+                    borderColor: "rgba(59, 130, 246, 1)",
+                    pointBackgroundColor: "rgba(59, 130, 246, 1)",
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        angleLines: { color: "rgba(255,255,255,0.1)" },
+                        grid: { color: "rgba(255,255,255,0.1)" },
+                        pointLabels: { color: "#cbd5e1" },
+                        ticks: { display: false, max: 100 }
+                    }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // 4. Grades Track (Bar)
+        new Chart(document.getElementById("marksChart"), {
+            type: "bar",
+            data: {
+                labels: gradeLabels,
+                datasets: [{
+                    label: "Marks Earned",
+                    data: gradeValues,
+                    backgroundColor: "rgba(16, 185, 129, 0.7)",
+                    hoverBackgroundColor: "rgba(16, 185, 129, 1)",
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, grid: { color: "rgba(255,255,255,0.05)" } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+    } catch (err) {
+        console.error("Error loading student analysis:", err);
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadStudentAnalytics);
+</script>
+
+</body>
+</html>

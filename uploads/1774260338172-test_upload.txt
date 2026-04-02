@@ -1,0 +1,4 @@
+This is a test submission for the CopyShield plagiarism detection system.
+It evaluates how the sentence matching algorithm handles standard paragraphs.
+Ideally, this exact sentence should be flagged if submitted twice.
+But for now, it's just a placeholder to test the upload mechanism over the API.

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detailed Plagiarism Report - CopyShield</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .progress-container {
+            width: 100%; height: 28px; background: rgba(255, 255, 255, 0.1); border-radius: 14px;
+            overflow: hidden; border: 1px solid var(--glass-border); margin-top: 1rem;
+        }
+        .progress-bar-fill {
+            height: 100%; display: flex; align-items: center; justify-content: flex-end;
+            padding-right: 15px; font-weight: 700; font-size: 0.85rem; color: #fff;
+            transition: width 1.5s cubic-bezier(0.4, 0, 0.2, 1); width: 0%; box-shadow: 0 0 20px rgba(139, 92, 246, 0.5);
+        }
+        
+        /* New Split Document View Styles */
+        .report-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+        @media(max-width: 900px) {
+            .report-grid { grid-template-columns: 1fr; }
+        }
+        
+        .document-viewer {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 2rem;
+            height: 600px;
+            overflow-y: auto;
+            line-height: 1.8;
+            font-size: 1.05rem;
+            white-space: pre-wrap;
+            color: var(--text-primary);
+        }
+
+        .plagiarized-sentence {
+            background-color: rgba(239, 68, 68, 0.25);
+            border-bottom: 2px solid #ef4444;
+            color: #fca5a5;
+            padding: 0 2px;
+            border-radius: 2px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .plagiarized-sentence:hover {
+            background-color: rgba(239, 68, 68, 0.4);
+        }
+
+        .summary-box {
+            position: sticky;
+            top: 2rem;
+        }
+    </style>
+</head>
+
+<body>
+
+<nav class="glass-nav flex justify-between items-center">
+    <span class="navbar-brand m-0" style="font-size: 1.35rem;">CopyShield Analysis</span>
+    <a href="/student_dashboard.html" class="btn-outline-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Back to Dashboard</a>
+</nav>
+
+<div class="dashboard-container" style="max-width: 1400px;">
+    <h3 class="page-title">Contextual Originality Report</h3>
+    
+    <div class="report-grid">
+        <!-- Original Document Highlights -->
+        <div class="glass-panel" style="padding: 0;">
+            <div style="background: rgba(0,0,0,0.3); padding: 1rem 2rem; border-bottom: 1px solid var(--glass-border); font-weight: 600;">
+                Document Source Text
+            </div>
+            <div id="documentViewer" class="document-viewer">
+                Loading syntax parsing...
+            </div>
+        </div>
+
+        <!-- Meta Summary -->
+        <div class="summary-box glass-panel p-4" style="height: fit-content;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary);">Forensic Summary</h5>
+
+            <p style="font-size: 1.1rem; color: var(--text-secondary); margin-bottom: 0.5rem; display: flex; justify-content: space-between;">
+                <span>Similarity Index</span>
+                <span id="scoreText" style="font-weight: 700; color: var(--text-primary);">0%</span>
+            </p>
+            <div class="progress-container">
+                <div id="progressBar" class="progress-bar-fill"></div>
+            </div>
+
+            <div style="background: rgba(255,255,255,0.02); margin-top: 2rem; border-radius: 12px; padding: 1.5rem;">
+                <p style="font-size: 1.1rem; margin-bottom: 0.75rem;">
+                    <strong style="color: var(--text-primary);">Diagnosis:</strong> 
+                    <span id="verdict" style="font-weight: 600;"></span>
+                </p>
+                <p id="compareInfo" style="color: var(--text-secondary); margin-bottom: 0; font-size: 0.9rem;"></p>
+            </div>
+            
+            <div style="margin-top: 2rem;">
+                <button class="btn-outline-custom" style="width: 100%; border-color: var(--accent-solid); color: var(--accent-solid);" onclick="window.print()">
+                    🖨️ Download Report PDF
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    // We switched from URL params to sessionStorage because of huge text payloads
+    const reportDataString = sessionStorage.getItem("plagiarismReport");
+    if (!reportDataString) {
+        document.getElementById("documentViewer").innerHTML = "Error: Report data corrupted or missing.";
+        return;
+    }
+
+    const report = JSON.parse(reportDataString);
+    const score = parseFloat(report.plagiarism) || 0;
+    const count = report.comparedWith || 0;
+    const matches = report.matches || [];
+    let originalText = report.originalText || "No text available.";
+
+    // Render Stats
+    const bar = document.getElementById("progressBar");
+    const scoreText = document.getElementById("scoreText");
+    const verdictEl = document.getElementById("verdict");
+
+    setTimeout(() => {
+        bar.style.width = score + "%";
+        scoreText.innerText = score + "%";
+        
+        if (score < 30) {
+            bar.style.background = "linear-gradient(135deg, #10b981, #059669)";
+            verdictEl.innerText = "Low similarity (Safe)";
+            verdictEl.style.color = "#34d399";
+        } else if (score < 70) {
+            bar.style.background = "linear-gradient(135deg, #f59e0b, #d97706)";
+            verdictEl.innerText = "Moderate similarity";
+            verdictEl.style.color = "#fbbf24";
+        } else {
+            bar.style.background = "linear-gradient(135deg, #ef4444, #dc2626)";
+            verdictEl.innerText = "High similarity detected";
+            verdictEl.style.color = "#f87171";
+        }
+    }, 100);
+
+    document.getElementById("compareInfo").innerText = `Checked against ${count} active peer records in the system database.`;
+
+    // Render Contextual Highlights
+    if (matches.length > 0) {
+        // Sort matches by length descending so longer sentences are replaced first
+        matches.sort((a,b) => b.length - a.length);
+        
+        matches.forEach(sentence => {
+            // Very simple exact replacement for highlights. 
+            // In a production algorithm, you'd use range indices to preserve formatting precisely.
+            if(sentence.length > 15) {
+                // Escape regex
+                const escaped = sentence.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const regex = new RegExp(`(${escaped})`, 'gi');
+                originalText = originalText.replace(regex, `<span class="plagiarized-sentence" title="Flagged from database match">$1</span>`);
+            }
+        });
+    }
+
+    document.getElementById("documentViewer").innerHTML = originalText;
+    
+    // Clear session storage just to be clean
+    // sessionStorage.removeItem("plagiarismReport"); 
+});
+</script>
+
+</body>
+</html>

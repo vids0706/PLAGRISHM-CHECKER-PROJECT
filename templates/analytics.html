@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics - CopyShield</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .grid-layout {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+        @media(max-width: 768px) { .grid-layout { grid-template-columns: 1fr; } }
+    </style>
+</head>
+
+<body>
+
+<nav class="glass-nav flex justify-between items-center">
+    <span class="navbar-brand m-0" style="font-size: 1.35rem;">Platform Analytics</span>
+    <a href="/faculty-dashboard.html" class="btn-outline-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Back to Dashboard</a>
+</nav>
+
+<div class="dashboard-container" style="max-width: 1400px;">
+    <h3 class="page-title">Institution Metrics</h3>
+    <p class="page-subtitle">Deep forensic metrics spanning all submissions and security events.</p>
+
+    <div class="grid-layout">
+        <!-- 1. Plagiarism Distribution (Doughnut) -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Plagiarism Safety Tiers</h5>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="plagChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 2. Subject Average (Bar) -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Average Threat by Subject</h5>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="subjectChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- 3. Heatmap / Submission Activity (Line) -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Submission Volume Over Time</h5>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="activityChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 4. Plag vs Marks Scatter (Scatter) -->
+        <div class="glass-panel p-4" style="padding: 1.5rem;">
+            <h5 style="margin-bottom: 1.5rem; color: var(--text-primary); font-size: 1.1rem;">Plagiarism Penalty Efficacy</h5>
+            <p style="font-size: 0.75rem; position: absolute; top: 1.6rem; right: 1.5rem; color: var(--text-muted);">(Similarity vs Grade)</p>
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="scatterChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+Chart.defaults.color = "#94a3b8";
+Chart.defaults.font.family = "'Inter', sans-serif";
+
+async function loadAnalytics() {
+    try {
+        const res = await fetch("/api/submissions/all");
+        if (!res.ok) throw new Error("Failed to fetch");
+        const data = await res.json();
+
+        let safe = 0, moderate = 0, high = 0;
+        let subjectMap = {};
+        
+        let dateMap = {};
+        let scatterPoints = [];
+
+        data.forEach(sub => {
+            const score = parseFloat(sub.plagiarism_score);
+
+            if (score < 30) safe++;
+            else if (score < 70) moderate++;
+            else high++;
+
+            if (!subjectMap[sub.subject]) {
+                subjectMap[sub.subject] = { total: 0, count: 0 };
+            }
+            subjectMap[sub.subject].total += score;
+            subjectMap[sub.subject].count++;
+
+            // Activity Mapping
+            if(sub.submitted_at) {
+                const dateKey = new Date(sub.submitted_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+                if(!dateMap[dateKey]) dateMap[dateKey] = 0;
+                dateMap[dateKey]++;
+            }
+
+            // Scatter points (Plag % vs Grades given)
+            if(sub.marks) {
+                scatterPoints.push({ x: score, y: parseInt(sub.marks) });
+            }
+        });
+
+        // 1. Doughnut
+        new Chart(document.getElementById("plagChart"), {
+            type: "doughnut",
+            data: {
+                labels: ["Safe (<30%)", "Moderate", "Critical (>70%)"],
+                datasets: [{
+                    data: [safe, moderate, high],
+                    backgroundColor: [
+                        "rgba(16, 185, 129, 0.8)", 
+                        "rgba(245, 158, 11, 0.8)", 
+                        "rgba(239, 68, 68, 0.8)"   
+                    ],
+                    borderColor: "rgba(30, 41, 59, 1)",
+                    borderWidth: 2,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#f8fafc' } }
+                }
+            }
+        });
+
+        const subjects = Object.keys(subjectMap);
+        const averages = subjects.map(sub => (subjectMap[sub].total / subjectMap[sub].count).toFixed(2));
+
+        // 2. Bar Chart
+        new Chart(document.getElementById("subjectChart"), {
+            type: "bar",
+            data: {
+                labels: subjects,
+                datasets: [{
+                    label: "Average Threat %",
+                    data: averages,
+                    backgroundColor: "rgba(139, 92, 246, 0.7)",
+                    hoverBackgroundColor: "rgba(139, 92, 246, 1)",
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, max: 100, grid: { color: "rgba(255,255,255,0.05)" } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // 3. Activity Line
+        const dateLabels = Object.keys(dateMap);
+        const dateCounts = Object.values(dateMap);
+
+        new Chart(document.getElementById("activityChart"), {
+            type: "line",
+            data: {
+                labels: dateLabels,
+                datasets: [{
+                    label: "Assignments Processed",
+                    data: dateCounts,
+                    borderColor: "rgba(59, 130, 246, 1)",
+                    backgroundColor: "rgba(59, 130, 246, 0.2)",
+                    borderWidth: 3,
+                    tension: 0.4,
+                    fill: true,
+                    pointRadius: 4,
+                    pointBackgroundColor: "#fff"
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, grid: { color: "rgba(255,255,255,0.05)" }, ticks: { stepSize: 1 } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // 4. Scatter Plot
+        new Chart(document.getElementById("scatterChart"), {
+            type: "scatter",
+            data: {
+                datasets: [{
+                    label: "Submissions",
+                    data: scatterPoints,
+                    backgroundColor: "rgba(236, 72, 153, 0.7)",
+                    pointBackgroundColor: "rgba(236, 72, 153, 1)",
+                    pointBorderColor: "#fff",
+                    pointBorderWidth: 1,
+                    pointRadius: 6,
+                    pointHoverRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'linear', position: 'bottom',
+                        title: { display: true, text: 'Similarity Index (%)', color: '#94a3b8' },
+                        grid: { color: "rgba(255,255,255,0.05)" }, max: 100, min: 0
+                    },
+                    y: {
+                        title: { display: true, text: 'Grade Awarded', color: '#94a3b8' },
+                        grid: { color: "rgba(255,255,255,0.05)" }, min: 0, max: 100
+                    }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+    } catch (err) {
+        console.error("Error loading analytics:", err);
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadAnalytics);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - CopyShield</title>
+    <!-- Google Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+
+<body class="flex items-center justify-center">
+
+<div class="center-box glass-panel">
+    <h3 class="text-center" style="font-size: 1.75rem; margin-bottom: 2rem;">Create Account</h3>
+
+    <form id="registerForm">
+        <div style="margin-bottom: 1.25rem;">
+            <label>Name</label>
+            <input type="text" class="form-control" name="name" style="width: 100%; box-sizing: border-box;" required placeholder="Enter your full name">
+        </div>
+
+        <div style="margin-bottom: 1.25rem;">
+            <label>Email Address</label>
+            <input type="email" class="form-control" name="email" style="width: 100%; box-sizing: border-box;" required placeholder="Enter your email">
+        </div>
+
+        <div style="margin-bottom: 1.25rem;">
+            <label>Password</label>
+            <input type="password" class="form-control" name="password" style="width: 100%; box-sizing: border-box;" required placeholder="Create a password">
+        </div>
+
+        <div style="margin-bottom: 2rem;">
+            <label>Role</label>
+            <select class="form-select" name="role" style="width: 100%; box-sizing: border-box;" required>
+                <option value="student">Student</option>
+                <option value="faculty">Faculty</option>
+            </select>
+        </div>
+
+        <button type="submit" class="btn-primary-custom" style="width: 100%; font-size: 1.1rem; padding: 1rem;">Register</button>
+    </form>
+
+    <p style="text-align: center; margin-top: 1.5rem; color: var(--text-secondary); font-size: 0.95rem;">
+        Already have an account? 
+        <a href="/login.html" class="text-gradient" style="text-decoration: none; font-weight: 600;">Sign in</a>
+    </p>
+</div>
+
+<script>
+document.getElementById("registerForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const formData = new FormData(this);
+    const data = Object.fromEntries(formData.entries());
+
+    try {
+        const response = await fetch("/api/auth/register", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+
+        if (response.ok) {
+            alert("Registration successful! Please sign in.");
+            window.location.href = "/login.html";
+        } else {
+            alert(result.error || "Registration failed. Please try again.");
+        }
+    } catch (err) {
+        console.error("Registration error:", err);
+        alert("An error occurred. Please try again.");
+    }
+});
+</script>
+
+</body>
+</html>

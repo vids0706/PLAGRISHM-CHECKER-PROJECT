@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Dashboard - CopyShield</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+
+<body>
+
+<nav class="glass-nav flex justify-between items-center">
+    <span class="navbar-brand m-0" style="font-size: 1.35rem;">CopyShield Student</span>
+
+    <div class="flex gap-3 items-center">
+        <a href="/student-analytics.html" class="btn-outline-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">My Analytics</a>
+        <a href="/login.html" class="btn-primary-custom" style="padding: 0.5rem 1rem; font-size: 0.9rem;">Logout</a>
+    </div>
+</nav>
+
+<div class="dashboard-container">
+    <div class="flex justify-between items-center" style="margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <h3 class="page-title">My Dashboard</h3>
+            <p class="page-subtitle m-0">Review your submissions and grades.</p>
+        </div>
+        <a href="/upload.html" class="btn-primary-custom" style="display: flex; align-items: center; gap: 0.5rem;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            Upload Assignment
+        </a>
+    </div>
+
+    <div class="glass-panel p-4" style="padding: 1.5rem;">
+        <h5 style="margin-bottom: 1.5rem; color: var(--text-primary);">Your Submissions</h5>
+
+        <div style="overflow-x: auto;">
+            <table class="table-custom">
+                <thead>
+                    <tr>
+                        <th>Subject</th>
+                        <th>Title</th>
+                        <th>Similarity</th>
+                        <th>Marks</th>
+                        <th>Feedback</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody id="studentTable">
+                    <tr>
+                        <td colspan="6" class="text-center text-muted-custom py-4">Loading submissions...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadStudentData() {
+    const userId = localStorage.getItem("userId");
+    if (!userId) {
+        window.location.href = "/login.html";
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/submissions/student/${userId}`);
+        const data = await response.json();
+
+        const table = document.getElementById("studentTable");
+        table.innerHTML = "";
+        
+        if (data.length === 0) {
+            table.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center text-muted-custom py-4">You have no recorded submissions yet.</td>
+                </tr>
+            `;
+            return;
+        }
+
+        data.forEach(sub => {
+            let badgeClass = "badge-success";
+            if (sub.plagiarism_score > 70) badgeClass = "badge-danger";
+            else if (sub.plagiarism_score > 40) badgeClass = "badge-warning";
+
+            table.innerHTML += `
+                <tr>
+                    <td class="text-muted-custom">${sub.subject}</td>
+                    <td style="font-weight: 500;">${sub.title}</td>
+                    <td>
+                        <span class="badge-custom ${badgeClass}">
+                            ${sub.plagiarism_score}%
+                        </span>
+                    </td>
+                    <td style="font-weight: 600;">${sub.marks ?? "-"}</td>
+                    <td class="text-muted-custom">${sub.feedback ?? "-"}</td>
+                    <td class="text-muted-custom" style="font-size: 0.85rem;">${new Date(sub.submitted_at).toLocaleDateString()}</td>
+                </tr>
+            `;
+        });
+    } catch (err) {
+        console.error(err);
+        document.getElementById("studentTable").innerHTML = `
+            <tr><td colspan="5" class="text-center text-muted-custom py-4">Error loading data.</td></tr>
+        `;
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadStudentData);
+</script>
+
+</body>
+</html>
