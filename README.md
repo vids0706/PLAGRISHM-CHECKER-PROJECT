@@ -137,8 +137,6 @@ Database:
 ## CONTRIBUTORS
 
 * Vidhan Jain (24BCE5353)
-* Gagan G R (24BCE5358)
-
 ---
 
 ## LICENSE
